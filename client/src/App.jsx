@@ -1,6 +1,7 @@
 
 import Login from "./Login.jsx";
 import Members from "./Members.jsx";
+import Payments from "./Payments.jsx";
 import { useState, useEffect } from "react";
 import API from "./api/axios";
 import "./App.css";
@@ -25,33 +26,37 @@ function App() {
   const [error, setError] = useState("");
   const [activePage, setActivePage] = useState("dashboard");
 
-  useEffect(() => {
+  // Fetch Dashboard and Payment Data
+  const fetchDashboardData = async () => {
     if (!user) return;
 
-    const fetchDashboardData = async () => {
-      try {
-        setLoading(true);
-        setError("");
+    try {
+      setLoading(true);
+      setError("");
 
-        const [dashboardResponse, paymentsResponse] =
-          await Promise.all([
-            API.get("/dashboard"),
-            API.get("/payments")
-          ]);
+      const [dashboardResponse, paymentsResponse] =
+        await Promise.all([
+          API.get("/dashboard"),
+          API.get("/payments")
+        ]);
 
-        setDashboard(dashboardResponse.data.dashboard);
-        setPayments(paymentsResponse.data.payments || []);
-      } catch (err) {
-        setError(
-          err.response?.data?.message ||
-          "Unable to load dashboard data."
-        );
-      } finally {
-        setLoading(false);
-      }
-    };
+      setDashboard(dashboardResponse.data.dashboard);
+      setPayments(paymentsResponse.data.payments || []);
 
-    fetchDashboardData();
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+        "Unable to load dashboard data."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (user) {
+      fetchDashboardData();
+    }
   }, [user]);
 
   const handleLogout = () => {
@@ -103,7 +108,17 @@ function App() {
             ♙ Members
           </a>
 
-          <a href="#" className="nav-link">₹ Payments</a>
+          <a
+            href="#"
+            className={`nav-link ${activePage === "payments" ? "active" : ""}`}
+            onClick={(e) => {
+              e.preventDefault();
+              setActivePage("payments");
+            }}
+          >
+            ₹ Payments
+          </a>
+
           <a href="#" className="nav-link">◷ Attendance</a>
           <a href="#" className="nav-link">▤ Monthly Dues</a>
           <a href="#" className="nav-link">▥ Reports</a>
@@ -284,6 +299,24 @@ function App() {
 
             <section className="dashboard-content">
               <Members />
+            </section>
+          </>
+        ) : activePage === "payments" ? (
+          <>
+            <header className="topbar">
+              <div>
+                <h2>Payments</h2>
+                <p>Manage gym member payments.</p>
+              </div>
+
+              <div className="topbar-right">
+                <span className="status-dot"></span>
+                <span>Admin Panel</span>
+              </div>
+            </header>
+
+            <section className="dashboard-content">
+              <Payments onPaymentSaved={fetchDashboardData} />
             </section>
           </>
         ) : null}
