@@ -21,13 +21,23 @@ const userSchema = new mongoose.Schema(
         password: {
             type: String,
             required: true,
-            minlength: 6
+            minlength: 8
         },
 
         role: {
             type: String,
             enum: ["owner", "member"],
             default: "owner"
+        },
+
+        resetPasswordToken: {
+            type: String,
+            select: false
+        },
+
+        resetPasswordExpires: {
+            type: Date,
+            select: false
         }
     },
     {
@@ -45,7 +55,7 @@ userSchema.pre("save", async function () {
 
 // Compare entered password with hashed password
 userSchema.methods.comparePassword = async function (enteredPassword) {
-    return await bcrypt.compare(enteredPassword, this.password);
+    return bcrypt.compare(enteredPassword, this.password);
 };
 
 const User = mongoose.model("User", userSchema);

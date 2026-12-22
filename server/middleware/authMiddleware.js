@@ -2,30 +2,50 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 
-// Verify JWT token
+// Verify JWT token and authorize owner
 const protect = async (req, res, next) => {
     try {
-        let token;
+        const authHeader = req.headers.authorization;
 
-        // Check Authorization header
-        if (
-            req.headers.authorization &&
-            req.headers.authorization.startsWith("Bearer ")
-        ) {
-            token = req.headers.authorization.split(" ")[1];
+        if (!authHeader || !authHeader.startsWith("Bearer ")) {
+            return res.status(401).json({
+                success: false,
+                message: "Not authorized. Please login first."
+            });
         }
+
+        const token = authHeader.slice(7).trim();
 
         if (!token) {
             return res.status(401).json({
                 success: false,
-                message: "Not authorized. No token provided."
+                message: "Authentication token is missing."
             });
         }
 
-        // Verify token
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        if (!process.env.JWT_SECRET) {
+            console.error("JWT_SECRET is missing.");
+            return res.status(500).json({
+                success: false,
+                message: "Server authentication configuration error."
+            });
+        }
 
-        // Find logged-in user
+        // Verify JWT token
+        const decoded = jwt.verify(
+            token,
+            process.env.JWT_SECRET,
+            { algorithms: ["HS256"] }
+        );
+
+        if (!decoded.id) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid authentication token."
+            });
+        }
+
+        // Find authenticated user
         const user = await User.findById(decoded.id).select("-password");
 
         if (!user) {
@@ -35,16 +55,35 @@ const protect = async (req, res, next) => {
             });
         }
 
+        // Only owner can access the gym admin panel
+        if (user.role !== "owner") {
+            return res.status(403).json({
+                success: false,
+                message: "Access denied. Owner permission required."
+            });
+        }
+
         req.user = user;
 
         next();
 
     } catch (error) {
+        if (
+            error.name === "JsonWebTokenError" ||
+            error.name === "TokenExpiredError" ||
+            error.name === "NotBeforeError"
+        ) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid or expired token. Please login again."
+            });
+        }
+
         console.error("Authentication error:", error.message);
 
-        return res.status(401).json({
+        return res.status(500).json({
             success: false,
-            message: "Invalid or expired token."
+            message: "Server authentication error."
         });
     }
 };

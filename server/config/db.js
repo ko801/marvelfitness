@@ -9,6 +9,32 @@ const connectDB = async () => {
 
         console.log("MongoDB Connected Successfully!");
 
+        // Show connected database name
+        console.log(
+            "Connected Database:",
+            mongoose.connection.db.databaseName
+        );
+
+        // Check all collections
+        const collections = await mongoose.connection.db
+            .listCollections()
+            .toArray();
+
+        console.log("Collections:");
+
+        for (const collection of collections) {
+            const count = await mongoose.connection.db
+                .collection(collection.name)
+                .countDocuments();
+
+            console.log(
+                collection.name,
+                ":",
+                count,
+                "documents"
+            );
+        }
+
     } catch (error) {
         console.log("MongoDB Connection Error:", error.message);
         process.exit(1);

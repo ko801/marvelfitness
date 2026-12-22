@@ -7,9 +7,9 @@ const rateLimit = require("express-rate-limit");
 const authRoutes = require("./routes/authRoutes");
 const memberRoutes = require("./routes/memberRoutes");
 const planRoutes = require("./routes/planRoutes");
-const attendanceRoutes = require("./routes/attendanceRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
 const dashboardRoutes = require("./routes/dashboardRoutes");
+const duesRoutes = require("./routes/duesRoutes");
 
 
 const app = express();
@@ -31,9 +31,9 @@ app.use(limiter);
 app.use("/api/auth", authRoutes);
 app.use("/api/members", memberRoutes);
 app.use("/api/plans", planRoutes);
-app.use("/api/attendance", attendanceRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/dues", duesRoutes);
 
 // Test route
 app.get("/", (req, res) => {

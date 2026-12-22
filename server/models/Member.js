@@ -48,11 +48,11 @@ const memberSchema = new mongoose.Schema(
             min: 0
         },
 
-        status: {
-            type: String,
-            enum: ["Active", "Expired"],
-            default: "Active"
-        }
+    status: {
+    type: String,
+    enum: ["Active", "Expired", "Inactive"],
+    default: "Active"
+}
     },
     {
         timestamps: true

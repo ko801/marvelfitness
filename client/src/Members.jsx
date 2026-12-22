@@ -2,6 +2,50 @@
 import { useEffect, useState } from "react";
 import API from "./api/axios";
 
+// Get today's date in local YYYY-MM-DD format
+const getTodayDate = () => {
+    const today = new Date();
+
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, "0");
+    const day = String(today.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+};
+
+// Calculate end date for preview
+const calculateEndDate = (startDate, membershipPlan) => {
+    if (!startDate) return "";
+
+    const interval = {
+        Monthly: 1,
+        Quarterly: 3,
+        Yearly: 12
+    }[membershipPlan];
+
+    if (!interval) return "";
+
+    const [year, month, day] = startDate.split("-").map(Number);
+
+    const date = new Date(Date.UTC(year, month - 1, day));
+    const originalDay = date.getUTCDate();
+
+    date.setUTCDate(1);
+    date.setUTCMonth(date.getUTCMonth() + interval);
+
+    const lastDay = new Date(
+        Date.UTC(
+            date.getUTCFullYear(),
+            date.getUTCMonth() + 1,
+            0
+        )
+    ).getUTCDate();
+
+    date.setUTCDate(Math.min(originalDay, lastDay));
+
+    return date.toISOString().split("T")[0];
+};
+
 function Members() {
     const [members, setMembers] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -18,7 +62,7 @@ function Members() {
         gender: "",
         age: "",
         membershipPlan: "Monthly",
-        endDate: "",
+        startDate: getTodayDate(),
         amount: ""
     });
 
@@ -29,6 +73,7 @@ function Members() {
 
             const response = await API.get("/members");
             setMembers(response.data.members || []);
+
         } catch (err) {
             setError(
                 err.response?.data?.message ||
@@ -59,7 +104,7 @@ function Members() {
             gender: "",
             age: "",
             membershipPlan: "Monthly",
-            endDate: "",
+            startDate: getTodayDate(),
             amount: ""
         });
 
@@ -74,9 +119,9 @@ function Members() {
             gender: member.gender || "",
             age: member.age || "",
             membershipPlan: member.membershipPlan || "Monthly",
-            endDate: member.endDate
-                ? new Date(member.endDate).toISOString().split("T")[0]
-                : "",
+            startDate: member.startDate
+                ? new Date(member.startDate).toISOString().split("T")[0]
+                : getTodayDate(),
             amount: member.amount ?? ""
         });
 
@@ -133,7 +178,7 @@ function Members() {
 
     const handleDelete = async (id) => {
         const confirmDelete = window.confirm(
-            "Are you sure you want to delete this member?"
+            "Are you sure you want to delete this member? Members with payment history will be marked Inactive."
         );
 
         if (!confirmDelete) return;
@@ -168,8 +213,15 @@ function Members() {
     const formatDate = (date) => {
         if (!date) return "-";
 
-        return new Date(date).toLocaleDateString("en-IN");
+        return new Date(date).toLocaleDateString("en-IN", {
+            timeZone: "UTC"
+        });
     };
+
+    const calculatedEndDate = calculateEndDate(
+        formData.startDate,
+        formData.membershipPlan
+    );
 
     return (
         <div className="members-page">
@@ -186,8 +238,18 @@ function Members() {
                         if (showForm) {
                             resetForm();
                         } else {
-                            setShowForm(true);
+                            setFormData({
+                                name: "",
+                                phone: "",
+                                gender: "",
+                                age: "",
+                                membershipPlan: "Monthly",
+                                startDate: getTodayDate(),
+                                amount: ""
+                            });
+
                             setEditingId(null);
+                            setShowForm(true);
                             setError("");
                             setSuccess("");
                         }
@@ -198,7 +260,6 @@ function Members() {
             </div>
 
             {success && <p>{success}</p>}
-
             {error && <p className="login-error">{error}</p>}
 
             {showForm && (
@@ -270,10 +331,17 @@ function Members() {
 
                             <input
                                 type="date"
-                                name="endDate"
-                                value={formData.endDate}
+                                name="startDate"
+                                value={formData.startDate}
                                 onChange={handleChange}
                                 required
+                            />
+
+                            <input
+                                type="date"
+                                value={calculatedEndDate}
+                                readOnly
+                                aria-label="Automatically calculated end date"
                             />
 
                             <input
@@ -287,6 +355,11 @@ function Members() {
                             />
 
                         </div>
+
+                        <p>
+                            End Date is automatically calculated from the
+                            start date and membership plan.
+                        </p>
 
                         <button
                             type="submit"
@@ -360,26 +433,32 @@ function Members() {
                                         </td>
 
                                         <td>
-                                            <button
-                                                type="button"
-                                                className="date-button"
-                                                onClick={() => handleEdit(member)}
-                                            >
-                                                Edit
-                                            </button>
+                                            {member.status === "Inactive" ? (
+                                                <span>Inactive Member</span>
+                                            ) : (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        className="date-button"
+                                                        onClick={() => handleEdit(member)}
+                                                    >
+                                                        Edit
+                                                    </button>
 
-                                            {" "}
+                                                    {" "}
 
-                                            <button
-                                                type="button"
-                                                className="date-button"
-                                                disabled={deletingId === member._id}
-                                                onClick={() => handleDelete(member._id)}
-                                            >
-                                                {deletingId === member._id
-                                                    ? "Deleting..."
-                                                    : "Delete"}
-                                            </button>
+                                                    <button
+                                                        type="button"
+                                                        className="date-button"
+                                                        disabled={deletingId === member._id}
+                                                        onClick={() => handleDelete(member._id)}
+                                                    >
+                                                        {deletingId === member._id
+                                                            ? "Deleting..."
+                                                            : "Delete"}
+                                                    </button>
+                                                </>
+                                            )}
                                         </td>
                                     </tr>
                                 ))}

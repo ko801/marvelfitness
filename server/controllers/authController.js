@@ -1,9 +1,15 @@
 
 const User = require("../models/User");
 const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
+const sendEmail = require("../utils/sendEmail");
 
-// Generate JWT token
+// Generate JWT Token
 const generateToken = (id) => {
+    if (!process.env.JWT_SECRET) {
+        throw new Error("JWT_SECRET is missing");
+    }
+
     return jwt.sign(
         { id },
         process.env.JWT_SECRET,
@@ -11,73 +17,17 @@ const generateToken = (id) => {
     );
 };
 
-// Register a new owner
-const registerOwner = async (req, res) => {
-    try {
-        const { name, email, password } = req.body;
-
-        if (!name || !email || !password) {
-            return res.status(400).json({
-                success: false,
-                message: "Please provide name, email and password"
-            });
-        }
-
-        if (password.length < 6) {
-            return res.status(400).json({
-                success: false,
-                message: "Password must be at least 6 characters"
-            });
-        }
-
-        const existingUser = await User.findOne({
-            email: email.toLowerCase().trim()
-        });
-
-        if (existingUser) {
-            return res.status(409).json({
-                success: false,
-                message: "Email is already registered"
-            });
-        }
-
-        const user = await User.create({
-            name,
-            email,
-            password,
-            role: "owner"
-        });
-
-        const token = generateToken(user._id);
-
-        return res.status(201).json({
-            success: true,
-            message: "Owner registered successfully",
-            token,
-            user: {
-                id: user._id,
-                name: user.name,
-                email: user.email,
-                role: user.role
-            }
-        });
-
-    } catch (error) {
-        console.error("Registration error:", error.message);
-
-        return res.status(500).json({
-            success: false,
-            message: "Server error during registration"
-        });
-    }
-};
-
-// Login user
+// Owner Login
 const loginUser = async (req, res) => {
     try {
         const { email, password } = req.body;
 
-        if (!email || !password) {
+        if (
+            typeof email !== "string" ||
+            !email.trim() ||
+            typeof password !== "string" ||
+            !password
+        ) {
             return res.status(400).json({
                 success: false,
                 message: "Please provide email and password"
@@ -88,16 +38,7 @@ const loginUser = async (req, res) => {
             email: email.toLowerCase().trim()
         });
 
-        if (!user) {
-            return res.status(401).json({
-                success: false,
-                message: "Invalid email or password"
-            });
-        }
-
-        const isMatch = await user.comparePassword(password);
-
-        if (!isMatch) {
+        if (!user || !(await user.comparePassword(password))) {
             return res.status(401).json({
                 success: false,
                 message: "Invalid email or password"
@@ -108,7 +49,6 @@ const loginUser = async (req, res) => {
 
         return res.status(200).json({
             success: true,
-            message: "Login successful",
             token,
             user: {
                 id: user._id,
@@ -123,9 +63,221 @@ const loginUser = async (req, res) => {
 
         return res.status(500).json({
             success: false,
-            message: "Server error during login"
+            message: "Login failed"
         });
     }
 };
 
-module.exports = { registerOwner, loginUser };
+// Forgot Password
+const forgotPassword = async (req, res) => {
+    console.log("1. Forgot password request received");
+
+    try {
+        const { email } = req.body;
+
+        if (typeof email !== "string" || !email.trim()) {
+            console.log("2. Email is missing");
+
+            return res.status(400).json({
+                success: false,
+                message: "Please provide your email"
+            });
+        }
+
+        const user = await User.findOne({
+            email: email.toLowerCase().trim()
+        });
+
+        console.log("3. Registered user found:", Boolean(user));
+
+        const successMessage =
+            "If an account exists with this email, a password reset link will be sent.";
+
+        if (!user) {
+            console.log("Email does not match any registered account");
+
+            return res.status(200).json({
+                success: true,
+                message: successMessage
+            });
+        }
+
+        const resetToken = crypto.randomBytes(32).toString("hex");
+
+        const hashedToken = crypto
+            .createHash("sha256")
+            .update(resetToken)
+            .digest("hex");
+
+        user.resetPasswordToken = hashedToken;
+        user.resetPasswordExpires = Date.now() + 15 * 60 * 1000;
+
+        await user.save();
+
+        const resetURL =
+            `${process.env.CLIENT_URL}/reset-password/${resetToken}`;
+
+        console.log("4. Attempting to send reset email");
+
+        try {
+            await sendEmail({
+                email: user.email,
+                subject: "Marvel Fitness - Password Reset",
+                message: `Reset your password using this link: ${resetURL}. This link expires in 15 minutes.`,
+                html: `
+                    <h2>Marvel Fitness Password Reset</h2>
+                    <p>We received a request to reset your password.</p>
+                    <p><a href="${resetURL}">Reset My Password</a></p>
+                    <p>This link expires in 15 minutes.</p>
+                `
+            });
+        } catch (emailError) {
+            user.resetPasswordToken = undefined;
+            user.resetPasswordExpires = undefined;
+            await user.save();
+            throw emailError;
+        }
+
+        console.log("5. Reset email sent successfully");
+
+        return res.status(200).json({
+            success: true,
+            message: successMessage
+        });
+
+    } catch (error) {
+        console.error("Forgot password error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to process password reset request"
+        });
+    }
+};
+
+// Reset Password
+const resetPassword = async (req, res) => {
+    try {
+        const { password } = req.body;
+        const { token } = req.params;
+
+        if (typeof password !== "string" || password.length < 8) {
+            return res.status(400).json({
+                success: false,
+                message: "Password must be at least 8 characters long"
+            });
+        }
+
+        const hashedToken = crypto
+            .createHash("sha256")
+            .update(token)
+            .digest("hex");
+
+        const user = await User.findOne({
+            resetPasswordToken: hashedToken,
+            resetPasswordExpires: { $gt: Date.now() }
+        }).select("+resetPasswordToken +resetPasswordExpires");
+
+        if (!user) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid or expired reset link"
+            });
+        }
+
+        user.password = password;
+        user.resetPasswordToken = undefined;
+        user.resetPasswordExpires = undefined;
+
+        await user.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Password reset successfully. Please login."
+        });
+
+    } catch (error) {
+        console.error("Reset password error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Password reset failed"
+        });
+    }
+};
+
+// Change Password
+const changePassword = async (req, res) => {
+    try {
+        const { currentPassword, newPassword } = req.body;
+
+        if (
+            typeof currentPassword !== "string" ||
+            !currentPassword ||
+            typeof newPassword !== "string" ||
+            !newPassword
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide current and new password"
+            });
+        }
+
+        if (newPassword.length < 8) {
+            return res.status(400).json({
+                success: false,
+                message: "New password must be at least 8 characters long"
+            });
+        }
+
+        if (currentPassword === newPassword) {
+            return res.status(400).json({
+                success: false,
+                message: "New password must be different from current password"
+            });
+        }
+
+        const user = await User.findById(req.user.id);
+
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found"
+            });
+        }
+
+        const isMatch = await user.comparePassword(currentPassword);
+
+        if (!isMatch) {
+            return res.status(401).json({
+                success: false,
+                message: "Current password is incorrect"
+            });
+        }
+
+        user.password = newPassword;
+        await user.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Password changed successfully"
+        });
+
+    } catch (error) {
+        console.error("Change password error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Password change failed"
+        });
+    }
+};
+
+// Export all controller functions
+module.exports = {
+    loginUser,
+    changePassword,
+    forgotPassword,
+    resetPassword
+};
+

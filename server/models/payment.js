@@ -1,6 +1,25 @@
 
 const mongoose = require("mongoose");
 
+const billingAllocationSchema = new mongoose.Schema(
+    {
+        billingPeriodStart: {
+            type: Date,
+            required: true
+        },
+        billingPeriodEnd: {
+            type: Date,
+            required: true
+        },
+        amount: {
+            type: Number,
+            required: true,
+            min: 0
+        }
+    },
+    { _id: false }
+);
+
 const paymentSchema = new mongoose.Schema(
     {
         member: {
@@ -26,6 +45,11 @@ const paymentSchema = new mongoose.Schema(
             default: Date.now
         },
 
+        billingAllocations: {
+            type: [billingAllocationSchema],
+            default: []
+        },
+
         status: {
             type: String,
             enum: ["Paid", "Pending", "Failed"],
@@ -42,9 +66,7 @@ const paymentSchema = new mongoose.Schema(
             trim: true
         }
     },
-    {
-        timestamps: true
-    }
+    { timestamps: true }
 );
 
 const Payment = mongoose.model("Payment", paymentSchema);
