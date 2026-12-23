@@ -1,21 +1,20 @@
-
 const Member = require("../models/Member");
 const { calculateMemberDues, roundMoney } = require("../utils/billingUtils");
 
-// Get all unpaid and partially paid dues
+// Get unpaid and partially paid dues for active and expired members.
+// Inactive members are intentionally excluded.
 const getMonthlyDues = async (req, res) => {
     try {
         const today = new Date();
 
         const members = await Member.find({
-            status: "Active"
+            status: { $in: ["Active", "Expired"] }
         }).sort({ name: 1 });
 
         const dues = [];
 
         for (const member of members) {
             const result = await calculateMemberDues(member, today);
-
             dues.push(...result.dues);
         }
 
