@@ -1,4 +1,3 @@
-
 const Member = require("../models/Member");
 const Plan = require("../models/Plan");
 const Payment = require("../models/payment");
@@ -153,9 +152,9 @@ const getDashboardStats = async (req, res) => {
             });
         }
 
-        // Accurate billing and dues calculation
+        // Include active and expired members so historical unpaid fees remain visible.
         const members = await Member.find({
-            status: "Active"
+            status: { $in: ["Active", "Expired"] }
         });
 
         let totalPending = 0;
@@ -167,10 +166,8 @@ const getDashboardStats = async (req, res) => {
         for (const member of members) {
             const result = await calculateMemberDues(member, today);
 
-            // All pending billing periods
             totalPending += result.totalPending;
 
-            // Check each billing period for selected month
             result.billingPeriods.forEach(period => {
                 const periodStart = new Date(
                     period.billingPeriodStart
@@ -197,7 +194,6 @@ const getDashboardStats = async (req, res) => {
 
         const pendingFees = roundMoney(totalPending);
 
-        // Selected month in YYYY-MM format
         const formattedSelectedMonth =
             `${monthStart.getFullYear()}-${String(
                 monthStart.getMonth() + 1
@@ -219,10 +215,7 @@ const getDashboardStats = async (req, res) => {
                 ),
 
                 monthlyRevenue,
-
-                // Only members whose selected month's fee is fully paid
                 paidMembers: paidMemberIds.size,
-
                 pendingMembers: monthlyPendingMemberIds.size,
 
                 cashCollection: roundMoney(cashCollection),
